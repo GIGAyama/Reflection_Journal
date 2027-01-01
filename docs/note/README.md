@@ -62,10 +62,10 @@ docs/note/
 - **気にかけたい児童の判定条件** … `src/app.jsx` の `analyzeVitals`。直近3件のうち2件以上がもやもや・くやしい、または提出3件以上で最新の文字数が過去平均の30%未満（平均が20文字を超える場合のみ）
 - **ヒートマップは過去14日間** … 同じく `analyzeVitals` の `past14Days`
 - **過去の自分との対話は1ヶ月以上前** … `src/app.jsx` の `showRandomPastJournal`
-- **初回に読むJSが 278.1 KB** … `npm run build` のあとに `npm run check` が出す F5 の実測値です（`vendor.html` + `app.html`。内訳は react 10.5 KB + react-dom 128.7 KB + canvas-confetti 17.1 KB + アプリ本体 121.6 KB）。`AUDIT.md` には 271.0 KB とありますが、監査のあとにアプリ本体が増えているので、記事では測り直した値を使っています。読み手が `npm run check` を走らせれば同じ数字が出ます
+- **初回に読むぶんが、フォントも入れて540キロバイトほど** … 2027-01-01 の実測で `index.html` 6.2 + `vendor.html` 156.5 + `css.html` 49.8 + `fonts.html` 173.4 + `app.html` 128.3 + `giga-links.html` 28.1 = 542.4 KB です（先生の画面だけ、これに `qr.html` 31.1 KB が加わります）
 - **以前は約3,000キロバイト** … `AUDIT.md` の「初回 JS 3,153.9 KB（うち @babel/standalone 2,997.6 KB）」から、記事では丸めて書いています
 - **OAuthスコープ3つ** … `appsscript.json` の `oauthScopes`
-- **通す必要があるアドレス** … `docs/` と `*.gs` と `index.html` に出てくる外部ホストを全部拾いました。accounts.google.com、script.google.com、googleusercontent.com、docs.google.com、fonts.googleapis.com、fonts.gstatic.com、generativelanguage.googleapis.com、oauth2.googleapis.com（サーバー側のトークン検証で使うもので、端末からは出ません）。QRコードはブラウザ内で作るため、外部のQR生成サービスを許可する必要はありません
+- **通す必要があるアドレス** … accounts.google.com（ログイン）、script.google.com と googleusercontent.com（本体）、docs.google.com（コピーを作るとき）です。フォントは 2026-08-28 から `fonts.html` に入っていて、外へは取りに行きません。generativelanguage.googleapis.com は `Gemini.gs` が Google のサーバーの中から呼ぶもので、教室の端末からは出ません。QRコードはブラウザ内で作るため、外部のQR生成サービスを許可する必要はありません
 - **今の作りでできないこと** … `README.md` の「現在の実装で『できないこと』」をそのまま言いかえました
 
 ## スクリーンショットの撮りかた

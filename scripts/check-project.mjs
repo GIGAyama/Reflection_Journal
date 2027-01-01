@@ -519,6 +519,33 @@ function gasFunctions() {
     : pass('G13', `メニューは ${items.length} 項目で、設定作業は 1 つも無い`);
 }
 
+// ── G14: 貼り付けで入れる手順に、要るファイルが全部のっている ──
+//
+// 2026-08-28 に fonts.html を、8 月末に giga-links.html を足したあと、手順は
+// 「HTML で 5 つ作り」のままだった。1 つでも欠けると index.html が読み込めず、
+// 画面が開かない。この手順を使うのは、コピーを禁じられている学校の先生だけなので、
+// 書きもれても気づきにくい。
+{
+  const shell = read('index.html').replace(/<!--[\s\S]*?-->/g, '');
+  const inner = [...shell.matchAll(/include_\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]);
+  const names = ['index', ...new Set(inner)];
+  const lacks = [];
+  for (const [file, from, to] of [
+    ['README.md', '### 手順B：ファイルを貼り付ける', '## 誰が先生になるか'],
+    ['docs/copy-distribution.md', '## 1. テンプレートを作る', '## 2. '],
+  ]) {
+    const text = read(file);
+    const start = text.indexOf(from);
+    const guide = start < 0 ? '' : text.slice(start, text.indexOf(to, start));
+    if (!guide) { lacks.push(`${file} に「${from}」が無い`); continue; }
+    for (const n of names) if (!guide.includes('`' + n + '`')) lacks.push(`${file} に ${n}.html が無い`);
+    for (const f of gsFiles) if (!guide.includes('`' + f + '`')) lacks.push(`${file} に ${f} が無い`);
+  }
+  if (!inner.length) fail('G14', 'index.html から include_() を読み取れない');
+  else if (lacks.length) fail('G14', `貼り付けの手順に、要るファイルがのっていない: ${lacks.join(' / ')}`);
+  else pass('G14', `貼り付けの手順に、.gs ${gsFiles.length} 本と HTML ${names.length} つが全部のっている`);
+}
+
 // ── G8: 配布テンプレートのコピーリンクが、どこも同じ 1 つを指している ──
 //
 // コピーリンクは案内ページ・README（2 か所）・紹介記事の 4 か所にある。
