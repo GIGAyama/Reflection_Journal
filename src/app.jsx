@@ -664,6 +664,7 @@ const { useState, useEffect, useRef, useMemo } = React;
       // 名簿管理用ステート（状態列 = active/pending を含む）
       const [rosterData, setRosterData] = useState(data.rosterAll || []);
       const [apiKeyInput, setApiKeyInput] = useState("");
+      const [aiApprovedInput, setAiApprovedInput] = useState(!!(data.settings && data.settings.aiApproved));
       const [copiedItem, setCopiedItem] = useState('');
       useDismissable(!!activeJournal, () => setActiveJournal(null));
 
@@ -672,6 +673,7 @@ const { useState, useEffect, useRef, useMemo } = React;
         setRosterData(data.rosterAll || []);
         setWeeklyThemes(data.weeklyThemes || { mon: '', tue: '', wed: '', thu: '', fri: '' });
         setTodayThemeInput(data.todayTheme);
+        setAiApprovedInput(!!(data.settings && data.settings.aiApproved));
       }, [data]);
 
       const vitalData = useMemo(() => analyzeVitals(journals, data.classRoster), [journals, data.classRoster]);
@@ -723,6 +725,15 @@ const { useState, useEffect, useRef, useMemo } = React;
         const res = await call('opSaveWeeklyThemes', weeklyThemes);
         if(res && res.success) showToast("週間スケジュールを保存しました");
         else showToast(failMsg(res, "保存できませんでした"), "error");
+      };
+
+      // 児童の文章を Google へ送る前に、キーと学校の承認がそろっているかを見る。
+      // 止めるのはサーバー（requireGeminiKey_）。ここは、押した先生にすぐ分かるように言うだけ
+      const askAi = (type, title, text) => {
+        const s = data.settings || {};
+        if (!s.hasApiKey) return showToast('AIを使うには、「クラス設定」でAPIキーを保存してください', 'error');
+        if (!s.aiApproved) return showToast('AIを使うには、「クラス設定」で学校の承認のチェックを入れてください', 'error');
+        setConfirmConfig({ isOpen: true, title, text, onConfirm: () => executeAiAction(type), onCancel: () => setConfirmConfig({ isOpen: false }) });
       };
 
       const executeAiAction = async (type) => {
@@ -819,11 +830,15 @@ const { useState, useEffect, useRef, useMemo } = React;
          }
       };
 
-      const handleSaveApiKey = async () => {
-        if (!apiKeyInput.trim()) return showToast('APIキーを入力してください', 'error');
-        const res = await call('opSaveSettings', { apiKey: apiKeyInput.trim() });
-        if (res && res.success) { showToast('APIキーを保存しました'); setApiKeyInput(''); refresh(); }
-        else showToast(failMsg(res, '保存できませんでした'), 'error');
+      const handleSaveAiSettings = async () => {
+        const key = apiKeyInput.trim();
+        const s = data.settings || {};
+        if (!key && !s.hasApiKey) return showToast('APIキーを入力してください', 'error');
+        if (key && !aiApprovedInput) return showToast('学校の承認を確かめて、チェックを入れてから保存してください', 'error');
+        const res = await call('opSaveSettings', { apiKey: key, aiApproved: aiApprovedInput });
+        if (!res || !res.success) return showToast(failMsg(res, '保存できませんでした'), 'error');
+        showToast(aiApprovedInput ? '保存しました。AIを使えます' : '保存しました。AIは使えません');
+        setApiKeyInput(''); refresh();
       };
 
       const copyInviteValue = async (value, item, label) => {
@@ -1027,8 +1042,8 @@ const { useState, useEffect, useRef, useMemo } = React;
                     </div>
 
                     <div className="flex w-full lg:w-auto items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
-                       <button onClick={()=>setConfirmConfig({isOpen:true, title:"AIコメント作成", text:"未返却のジャーナルに温かいコメント案を作ります。", onConfirm: ()=>executeAiAction('simple'), onCancel: ()=>setConfirmConfig({isOpen:false})})} className="shrink-0 min-h-[44px] bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold py-2.5 px-4 rounded-xl text-sm transition-colors flex items-center gap-2"><Icon path={Icons.Sparkles} className="w-4 h-4"/> AIシンプル</button>
-                       <button onClick={()=>setConfirmConfig({isOpen:true, title:"AI高度分析", text:"未返却のジャーナルを分析し、ハイライトとコメント案を作ります。", onConfirm: ()=>executeAiAction('full'), onCancel: ()=>setConfirmConfig({isOpen:false})})} className="shrink-0 min-h-[44px] bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold py-2.5 px-4 rounded-xl text-sm transition-colors flex items-center gap-2"><Icon path="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" className="w-4 h-4"/> AI高度分析</button>
+                       <button onClick={()=>askAi('simple', "AIコメント作成", "未返却のジャーナルに温かいコメント案を作ります。")} className="shrink-0 min-h-[44px] bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold py-2.5 px-4 rounded-xl text-sm transition-colors flex items-center gap-2"><Icon path={Icons.Sparkles} className="w-4 h-4"/> AIシンプル</button>
+                       <button onClick={()=>askAi('full', "AI高度分析", "未返却のジャーナルを分析し、ハイライトとコメント案を作ります。")} className="shrink-0 min-h-[44px] bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold py-2.5 px-4 rounded-xl text-sm transition-colors flex items-center gap-2"><Icon path="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" className="w-4 h-4"/> AI高度分析</button>
                        <div className="w-px h-6 bg-gray-300 mx-1"></div>
                        <button onClick={()=>setConfirmConfig({isOpen:true, title:"一括返却", text:"コメントが付いている未返却ジャーナルを全て返却済みにしますか？", onConfirm: executeBatchReturn, onCancel: ()=>setConfirmConfig({isOpen:false})})} className="shrink-0 min-h-[44px] bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-sm transition-colors flex items-center gap-2 active:scale-95"><Icon path="M5 13l4 4L19 7" className="w-4 h-4"/> 一括返却</button>
                     </div>
@@ -1328,8 +1343,13 @@ const { useState, useEffect, useRef, useMemo } = React;
                     <div className="w-16 h-16 bg-purple-50 rounded-full flex items-center justify-center mb-4 text-purple-500 mx-auto"><Icon path={Icons.Sparkles} className="w-8 h-8"/></div>
                     <h3 className="font-black text-gray-800 mb-2 text-center">Gemini AI 設定</h3>
                     <p className="text-sm text-gray-500 mb-4 text-center">{data.settings && data.settings.hasApiKey ? `設定済み: ${data.settings.apiKeyMasked}` : 'AIコメント機能にはAPIキーが必要です。'}</p>
-                    <input type="password" value={apiKeyInput} onChange={e=>setApiKeyInput(e.target.value)} placeholder="Gemini APIキーを貼り付け" className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm font-mono outline-none focus:border-purple-400 mb-3"/>
-                    <button onClick={handleSaveApiKey} className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition-all active:scale-95 mt-auto">保存</button>
+                    <input type="password" value={apiKeyInput} onChange={e=>setApiKeyInput(e.target.value)} placeholder="Gemini APIキーを貼り付け" aria-label="Gemini APIキー" className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm font-mono outline-none focus:border-purple-400 mb-3"/>
+                    <label className="flex items-start gap-3 min-h-[44px] text-sm font-bold text-gray-700 cursor-pointer bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 mb-2">
+                      <input type="checkbox" checked={aiApprovedInput} onChange={e=>setAiApprovedInput(e.target.checked)} className="accent-purple-600 w-5 h-5 shrink-0"/>
+                      <span>児童の文章をGoogleへ送ることについて、学校の承認を得ています</span>
+                    </label>
+                    <p className="text-xs text-gray-600 mb-4 leading-relaxed">AIのボタンを押したときだけ、未返却のジャーナルの本文を送ります。氏名の欄・メールアドレス・画像は送りません。本文に書かれた名前は、そのまま送られます。</p>
+                    <button onClick={handleSaveAiSettings} className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition-all active:scale-95 mt-auto">保存</button>
                  </div>
 
                  {/* データベース */}

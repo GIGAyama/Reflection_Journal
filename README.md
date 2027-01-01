@@ -42,8 +42,9 @@
 2. 既定の `コード.gs` を消し、このリポジトリの `.gs` を **5 本**貼り付けます
    （`Main.gs` / `Db.gs` / `Access.gs` / `MemberApi.gs` / `OwnerApi.gs`）。
    さらに正本の `Gemini.gs` も貼ります（Gemini を使わない場合も、参照があるので必要です）。
-3. 「＋」＞「HTML」で 5 つ作り、`index` / `app` / `css` / `vendor` / `qr` と名付けて、
-   同名の `.html` の中身を貼り付けます。
+3. 「＋」＞「HTML」で 7 つ作り、`index` / `vendor` / `qr` / `css` / `fonts` / `app` / `giga-links` と
+   名付けて、同名の `.html` の中身を貼り付けます。
+   `index` が残りの 6 つを読み込むので、**1 つでも欠けると画面が開きません**。
 4. 「プロジェクトの設定」＞「`appsscript.json` マニフェスト ファイルをエディタで表示する」に
    チェックを入れ、このリポジトリの `appsscript.json` の中身に置き換えます。
 5. あとは手順A の 2 以降と同じです。

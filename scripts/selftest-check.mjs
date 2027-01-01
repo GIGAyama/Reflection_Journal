@@ -64,6 +64,9 @@ const CASES = [
   // スプレッドシート側に設定作業が戻る
   ['G13', 'Main.gs',            (s) => s.replace(".addItem('準備の状態を見る', 'showSetupStatus')",
                                                  ".addItem('はじめの設定', 'setupAsTeacher')")],
+  // 画面のファイルを 1 つ足したのに、貼り付けの手順に書き忘れる（そのとおりに入れると画面が開かない）
+  ['G14', 'index.html',           (s) => s.replace("<?!= include_('fonts'); ?>", "<?!= include_('fonts'); ?>\n  <?!= include_('new-file'); ?>")],
+  ['G14', 'README.md',            (s) => s.replace(' / `fonts` / `app` / `giga-links` と', ' / `app` と')],
   // コピーリンクの 1 か所だけ古い ID が残る（前のテンプレートを配ってしまう）
   ['G8',  'README.md',            (s) => s.replace('15yVHzXFrPQudGZu9nLt5zXJRtAEwJrdgW-3pub-KJWU',
                                                    '1OLDoldOLDoldOLDoldOLDoldOLDoldOLDoldOLDold')],

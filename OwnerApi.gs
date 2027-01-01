@@ -48,7 +48,8 @@ function opGetClassData() {
         hasApiKey: !!apiKey,
         apiKeyMasked: apiKey.length > 10
           ? apiKey.substring(0, 6) + '****' + apiKey.substring(apiKey.length - 4)
-          : (apiKey ? '設定済み' : '')
+          : (apiKey ? '設定済み' : ''),
+        aiApproved: aiApproved_(ss)
       },
       spreadsheetUrl: ss.getUrl()
     });
@@ -405,13 +406,38 @@ function opGetImage(imageId) {
 function opSaveSettings(settings) {
   try {
     const ctx = assertOwner_();
-    if (settings && settings.apiKey !== undefined && settings.apiKey !== '') {
-      setTenantSetting_(ctx.ss, 'GEMINI_API_KEY', vStr_(settings.apiKey, 200, 'APIキー').trim());
+    const s = settings || {};
+    const key = s.apiKey ? vStr_(s.apiKey, 200, 'APIキー').trim() : '';
+    const approved = s.aiApproved === undefined ? aiApproved_(ctx.ss) : s.aiApproved === true;
+    if (key && !approved) throw new Error(AI_NOT_APPROVED);
+    if (key) setTenantSetting_(ctx.ss, 'GEMINI_API_KEY', key);
+    if (s.aiApproved !== undefined) {
+      writeMeta_(ctx.ss, { aiApprovedFor: approved ? String(ctx.ss.getId() || '') : '' });
     }
     return jsonOk_({ message: '設定を保存しました！' });
   } catch (e) {
     return jsonErr_(e);
   }
+}
+
+// ────────────────────────────────────────────────────────────────
+// 児童の文章を Google へ送ってよいか
+//
+// プライバシーポリシー 5. と README で「送信の前に、学校の承認を得ている旨のチェックを
+// 求めます」と約束している。2026-08-23 の作り直しで、そのチェックだけが画面から
+// 消えていた（エラーは出ないので、だれも気づけない）。画面の部品は、作り直すたびに
+// 落とせてしまうので、送る側のここで止める。
+//
+// 控えるのは「確かめた」という印ではなく、ファイルの ID。コピーしたファイルには
+// 引き継がれない（承認は、そのクラスについて取るもの。コピーした先生が確かめ直す）。
+// ────────────────────────────────────────────────────────────────
+
+const AI_NOT_APPROVED = 'BAD_INPUT: 児童の文章を Google へ送ることについて、学校の承認をまだ確かめていません。' +
+  '「クラス設定」の「Gemini AI 設定」で、チェックを入れてから保存してください';
+
+function aiApproved_(ss) {
+  const id = String(ss.getId() || '');
+  return !!id && String(readMeta_(ss, META_KEYS.AI_APPROVED_FOR) || '') === id;
 }
 
 function opTestGeminiKey(apiKey) {
@@ -468,6 +494,7 @@ function collectAiTargets_(sheet) {
 function requireGeminiKey_(ss) {
   const apiKey = getTenantSetting_(ss, 'GEMINI_API_KEY');
   if (!apiKey) throw new Error('BAD_INPUT: Gemini APIキーが設定されていません。設定タブから保存してください');
+  if (!aiApproved_(ss)) throw new Error(AI_NOT_APPROVED);
   return apiKey;
 }
 

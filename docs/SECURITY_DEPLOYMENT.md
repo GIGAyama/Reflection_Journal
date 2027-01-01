@@ -37,8 +37,9 @@
 - 「外部ファイルのコピー」が許可されているか（禁止されているとコピーで配れません。
   その場合は貼り付け手順を案内してください）。
 - フィルタリングで `accounts.google.com` / `script.google.com` / `googleusercontent.com` /
-  `docs.google.com` が通ること。Gemini を使う場合は `generativelanguage.googleapis.com` も。
-- 画面の部品は外部から読み込みません（フォントを除く。届かなくても字の形が変わるだけです）。
+  `docs.google.com` が通ること。Gemini は Google のサーバーの中から呼ぶので、
+  そのために通すアドレスはありません。
+- 画面の部品は外部から読み込みません（フォントも、アプリの中に入っています）。
 
 ## 運用
 
