@@ -1068,6 +1068,7 @@ const TeacherApp = ({
   });
   const [rosterData, setRosterData] = useState(data.rosterAll || []);
   const [apiKeyInput, setApiKeyInput] = useState("");
+  const [aiApprovedInput, setAiApprovedInput] = useState(!!(data.settings && data.settings.aiApproved));
   const [copiedItem, setCopiedItem] = useState('');
   useDismissable(!!activeJournal, () => setActiveJournal(null));
   useEffect(() => {
@@ -1081,6 +1082,7 @@ const TeacherApp = ({
       fri: ''
     });
     setTodayThemeInput(data.todayTheme);
+    setAiApprovedInput(!!(data.settings && data.settings.aiApproved));
   }, [data]);
   const vitalData = useMemo(() => analyzeVitals(journals, data.classRoster), [journals, data.classRoster]);
   const pendingMembers = data.pendingMembers || [];
@@ -1142,6 +1144,20 @@ const TeacherApp = ({
   const handleSaveWeekly = async () => {
     const res = await call('opSaveWeeklyThemes', weeklyThemes);
     if (res && res.success) showToast("週間スケジュールを保存しました");else showToast(failMsg(res, "保存できませんでした"), "error");
+  };
+  const askAi = (type, title, text) => {
+    const s = data.settings || {};
+    if (!s.hasApiKey) return showToast('AIを使うには、「クラス設定」でAPIキーを保存してください', 'error');
+    if (!s.aiApproved) return showToast('AIを使うには、「クラス設定」で学校の承認のチェックを入れてください', 'error');
+    setConfirmConfig({
+      isOpen: true,
+      title,
+      text,
+      onConfirm: () => executeAiAction(type),
+      onCancel: () => setConfirmConfig({
+        isOpen: false
+      })
+    });
   };
   const executeAiAction = async type => {
     setConfirmConfig({
@@ -1276,16 +1292,19 @@ const TeacherApp = ({
       showToast(failMsg(res, '出力できませんでした'), "error");
     }
   };
-  const handleSaveApiKey = async () => {
-    if (!apiKeyInput.trim()) return showToast('APIキーを入力してください', 'error');
+  const handleSaveAiSettings = async () => {
+    const key = apiKeyInput.trim();
+    const s = data.settings || {};
+    if (!key && !s.hasApiKey) return showToast('APIキーを入力してください', 'error');
+    if (key && !aiApprovedInput) return showToast('学校の承認を確かめて、チェックを入れてから保存してください', 'error');
     const res = await call('opSaveSettings', {
-      apiKey: apiKeyInput.trim()
+      apiKey: key,
+      aiApproved: aiApprovedInput
     });
-    if (res && res.success) {
-      showToast('APIキーを保存しました');
-      setApiKeyInput('');
-      refresh();
-    } else showToast(failMsg(res, '保存できませんでした'), 'error');
+    if (!res || !res.success) return showToast(failMsg(res, '保存できませんでした'), 'error');
+    showToast(aiApprovedInput ? '保存しました。AIを使えます' : '保存しました。AIは使えません');
+    setApiKeyInput('');
+    refresh();
   };
   const copyInviteValue = async (value, item, label) => {
     try {
@@ -1563,29 +1582,13 @@ const TeacherApp = ({
   }, "\u8FD4\u5374\u6E08"))), React.createElement("div", {
     className: "flex w-full lg:w-auto items-center gap-2 overflow-x-auto pb-1 lg:pb-0"
   }, React.createElement("button", {
-    onClick: () => setConfirmConfig({
-      isOpen: true,
-      title: "AIコメント作成",
-      text: "未返却のジャーナルに温かいコメント案を作ります。",
-      onConfirm: () => executeAiAction('simple'),
-      onCancel: () => setConfirmConfig({
-        isOpen: false
-      })
-    }),
+    onClick: () => askAi('simple', "AIコメント作成", "未返却のジャーナルに温かいコメント案を作ります。"),
     className: "shrink-0 min-h-[44px] bg-purple-50 text-purple-700 hover:bg-purple-100 font-bold py-2.5 px-4 rounded-xl text-sm transition-colors flex items-center gap-2"
   }, React.createElement(Icon, {
     path: Icons.Sparkles,
     className: "w-4 h-4"
   }), " AI\u30B7\u30F3\u30D7\u30EB"), React.createElement("button", {
-    onClick: () => setConfirmConfig({
-      isOpen: true,
-      title: "AI高度分析",
-      text: "未返却のジャーナルを分析し、ハイライトとコメント案を作ります。",
-      onConfirm: () => executeAiAction('full'),
-      onCancel: () => setConfirmConfig({
-        isOpen: false
-      })
-    }),
+    onClick: () => askAi('full', "AI高度分析", "未返却のジャーナルを分析し、ハイライトとコメント案を作ります。"),
     className: "shrink-0 min-h-[44px] bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold py-2.5 px-4 rounded-xl text-sm transition-colors flex items-center gap-2"
   }, React.createElement(Icon, {
     path: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
@@ -2068,9 +2071,19 @@ const TeacherApp = ({
     value: apiKeyInput,
     onChange: e => setApiKeyInput(e.target.value),
     placeholder: "Gemini API\u30AD\u30FC\u3092\u8CBC\u308A\u4ED8\u3051",
+    "aria-label": "Gemini API\u30AD\u30FC",
     className: "w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm font-mono outline-none focus:border-purple-400 mb-3"
-  }), React.createElement("button", {
-    onClick: handleSaveApiKey,
+  }), React.createElement("label", {
+    className: "flex items-start gap-3 min-h-[44px] text-sm font-bold text-gray-700 cursor-pointer bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 mb-2"
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: aiApprovedInput,
+    onChange: e => setAiApprovedInput(e.target.checked),
+    className: "accent-purple-600 w-5 h-5 shrink-0"
+  }), React.createElement("span", null, "\u5150\u7AE5\u306E\u6587\u7AE0\u3092Google\u3078\u9001\u308B\u3053\u3068\u306B\u3064\u3044\u3066\u3001\u5B66\u6821\u306E\u627F\u8A8D\u3092\u5F97\u3066\u3044\u307E\u3059")), React.createElement("p", {
+    className: "text-xs text-gray-600 mb-4 leading-relaxed"
+  }, "AI\u306E\u30DC\u30BF\u30F3\u3092\u62BC\u3057\u305F\u3068\u304D\u3060\u3051\u3001\u672A\u8FD4\u5374\u306E\u30B8\u30E3\u30FC\u30CA\u30EB\u306E\u672C\u6587\u3092\u9001\u308A\u307E\u3059\u3002\u6C0F\u540D\u306E\u6B04\u30FB\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u30FB\u753B\u50CF\u306F\u9001\u308A\u307E\u305B\u3093\u3002\u672C\u6587\u306B\u66F8\u304B\u308C\u305F\u540D\u524D\u306F\u3001\u305D\u306E\u307E\u307E\u9001\u3089\u308C\u307E\u3059\u3002"), React.createElement("button", {
+    onClick: handleSaveAiSettings,
     className: "w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition-all active:scale-95 mt-auto"
   }, "\u4FDD\u5B58")), React.createElement("div", {
     className: "bg-white p-8 rounded-[2rem] shadow-premium border border-gray-100 flex flex-col justify-center items-center text-center"

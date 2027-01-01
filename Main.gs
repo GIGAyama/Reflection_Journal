@@ -54,7 +54,8 @@ const META_KEYS = {
   SCHEMA: 'schemaVersion',
   SETUP_AT: 'setupAt',
   FILE_ID: 'fileId',              // 控えた時点のファイル ID。コピーを見分けるために使う
-  COPIED_AT: 'copiedAt'           // コピーと判って貼り替えた時刻（引き継ぎの掃除の目印）
+  COPIED_AT: 'copiedAt',          // コピーと判って貼り替えた時刻（引き継ぎの掃除の目印）
+  AI_APPROVED_FOR: 'aiApprovedFor' // 学校の承認を確かめたファイルの ID（aiApproved_ を見ること）
 };
 
 // ────────────────────────────────────────────────────────────────
@@ -326,8 +327,11 @@ function buildSetupStatus_(ss) {
 
   // Gemini（任意）
   const key = String(getTenantSetting_(ss, 'GEMINI_API_KEY') || '').trim();
-  items.push({ key: 'gemini', level: 'ok', title: 'AI のおへんじ（任意）',
-    detail: key ? '使う設定になっています' : '使わない設定です（無くても全部の機能が動きます）' });
+  const waiting = key && !aiApproved_(ss);   // キーはあるのに、承認のチェックがまだ
+  items.push({ key: 'gemini', level: waiting ? 'warn' : 'ok', title: 'AI のおへんじ（任意）',
+    detail: !key ? '使わない設定です（無くても全部の機能が動きます）'
+      : waiting ? 'API キーはありますが、学校の承認のチェックがまだなので動きません（クラス設定で入れられます）'
+        : '使う設定になっています' });
 
   return {
     ok: !items.some(function (it) { return it.level === 'ng'; }),

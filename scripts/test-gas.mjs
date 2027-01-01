@@ -821,6 +821,98 @@ test('引き継いだ記録の掃除は、児童からは呼べない', () => {
   assert.equal(ss.getSheetByName('児童名簿')._grid.length, before, '児童の呼び出しで消えている');
 });
 
+// ════════════════════════════════════════════════════════════════
+// 9. 児童の文章を Google へ送る前の、学校の承認
+//
+// プライバシーポリシー 5. と README で約束していること。2026-08-23 の作り直しで
+// チェックだけが消え、約束が守られないまま動いていた。画面ではなく、
+// **実際に送る手前で止まるか**を見る（画面の部品は、作り直すたびに落とせてしまう）。
+// ════════════════════════════════════════════════════════════════
+
+const HONBUN = 'さんすうのじかんに、わりざんのひっさんができるようになった。';
+
+/** 児童 1 人が 1 件出し、API キーは入っている状態。送ったものは sent に溜まる */
+function withJournal() {
+  const env = load();
+  const { sandbox, ss } = env;
+  setUp(sandbox, ss);
+  ss.getSheetByName('児童名簿').appendRow(['児童', 'ゆうと', 'yuto@school.example', 'active']);
+  ss.getSheetByName('ジャーナルデータ').appendRow(['jjjjjjjj-1111', new Date(), 'yuto@school.example', 'テーマ', HONBUN,
+    'img-1', '😊', '', '[]', '', '未返却', '', '']);
+  ss.getSheetByName('設定').appendRow(['GEMINI_API_KEY', 'test-key-000000']);
+  const sent = [];
+  sandbox.GigaGemini = {
+    callAll: (reqs) => reqs.map((r) => { sent.push(r); return { ok: true, text: '{"comment":"よくがんばりました"}' }; }),
+    callRaw: (r) => { sent.push(r); return { ok: true, text: 'OK' }; },
+    parseJsonText: (t) => JSON.parse(t)
+  };
+  return { ...env, sent };
+}
+
+test('学校の承認を確かめていなければ、キーがあっても児童の文章を送らない', () => {
+  const { sandbox, sent } = withJournal();
+  for (const fn of ['opAiSimple', 'opAiFull']) {
+    const res = call(sandbox, fn);
+    assert.equal(res.success, false, `${fn} が承認なしで動いています`);
+    assert.match(res.error, /学校の承認/);
+  }
+  assert.equal(sent.length, 0, '承認なしで外へ送っています');
+  const item = call(sandbox, 'opGetSetupStatus').status.items.find((it) => it.key === 'gemini');
+  assert.equal(item.level, 'warn', '動かないのに「使う設定になっています」と出ています');
+  assert.match(item.detail, /学校の承認/);
+});
+
+test('チェックを入れて保存すると動き、外して保存すると止まる', () => {
+  const { sandbox, ss, sent } = withJournal();
+  assert.equal(call(sandbox, 'opSaveSettings', { aiApproved: true }).success, true);
+  assert.equal(call(sandbox, 'opGetClassData').settings.aiApproved, true);
+  for (const fn of ['opAiSimple', 'opAiFull']) {
+    const res = call(sandbox, fn);
+    assert.equal(res.success, true, res.error);
+  }
+  assert.equal(sent.length, 2);
+  for (const r of sent) {
+    assert.ok(r.prompt.endsWith(HONBUN), '本文が届いていません');
+    assert.doesNotMatch(r.prompt, /ゆうと|yuto@|img-1/, '送らないと約束したものが入っています');
+  }
+  assert.equal(ss.getSheetByName('ジャーナルデータ')._grid[1][10], '未返却', 'AI が勝手に返却しています');
+
+  assert.equal(call(sandbox, 'opSaveSettings', { aiApproved: false }).success, true);
+  assert.equal(call(sandbox, 'opAiSimple').success, false, 'チェックを外しても動いています');
+  assert.equal(sent.length, 2);
+});
+
+test('チェックの無いキーは、保存もしない', () => {
+  const { sandbox, ss } = load();
+  setUp(sandbox, ss);
+  const keys = () => ss.getSheetByName('設定')._grid.filter((r) => r[0] === 'GEMINI_API_KEY');
+  for (const settings of [{ apiKey: 'test-key-000000' }, { apiKey: 'test-key-000000', aiApproved: false }]) {
+    const res = call(sandbox, 'opSaveSettings', settings);
+    assert.equal(res.success, false);
+    assert.match(res.error, /学校の承認/);
+    assert.equal(keys().length, 0, '承認なしのキーが残っています');
+  }
+  assert.equal(call(sandbox, 'opSaveSettings', { apiKey: 'test-key-000000', aiApproved: true }).success, true);
+  assert.equal(keys().length, 1);
+});
+
+test('コピーしたファイルに、前の先生の承認は引き継がれない', () => {
+  const { sandbox, ss, sent } = withJournal();
+  ss.getSheetByName('_meta').appendRow(['aiApprovedFor', 'the-template-file']);   // コピー元の ID
+  assert.equal(call(sandbox, 'opGetClassData').settings.aiApproved, false);
+  assert.equal(call(sandbox, 'opAiSimple').success, false);
+  assert.equal(sent.length, 0);
+});
+
+test('児童は、AI の設定を変えられない', () => {
+  const { sandbox, ss } = load({ activeEmail: 'yuto@school.example' });
+  setUp(sandbox, ss);
+  ss.getSheetByName('児童名簿').appendRow(['児童', 'ゆうと', 'yuto@school.example', 'active']);
+  const res = call(sandbox, 'opSaveSettings', { apiKey: 'test-key-000000', aiApproved: true });
+  assert.equal(res.code, 'FORBIDDEN', res.error);
+  assert.equal(ss.getSheetByName('設定')._grid.length, 1);
+});
+
 test('boot の JSON は < を潰してある（クラス名で画面が切れない）', () => {
   const { sandbox, ss, rendered } = load();
   setUp(sandbox, ss);
